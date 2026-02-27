@@ -1,0 +1,47 @@
+name: "Reusable Terraform Engine"
+
+on:
+  workflow_call:
+    inputs:
+      command:
+        description: "Choose 'plan' or 'apply'"
+        required: true
+        type: string
+        default: "plan"
+      working-directory:
+        required: true
+        type: string
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: "us-east-1"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform init
+        working-directory: ${{ inputs.working-directory }}
+
+      - name: Terraform Plan
+        id: plan
+        run: terraform plan -var-file=answerfile/terraform.tfvars -out=tfplan
+        working-directory: ${{ inputs.working-directory }}
+
+      - name: Terraform Apply
+        if: ${{ inputs.command == 'apply' && github.ref == 'refs/heads/main' }}
+        run: terraform apply -auto-approve -var-file=answerfile/terraform.tfvars tfplan
+        working-directory: ${{ inputs.working-directory }}
